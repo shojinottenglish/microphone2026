@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- iPadでの表示崩れを防ぐためのviewport設定 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>教室用Webマイク</title>
+    <!-- Tailwind CSS (スタイリング用) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* カスタムスライダーのスタイル */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 28px;
+            width: 28px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #e5e7eb;
+            border-radius: 4px;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col font-sans text-gray-800 selection:bg-blue-200">
+
+    <!-- ヘッダー -->
+    <header class="bg-white shadow-sm p-4 flex justify-center items-center">
+        <h1 class="text-xl font-bold text-gray-700 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg>
+            教室用 Webマイク
+        </h1>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow flex flex-col items-center justify-center p-6 w-full max-w-lg mx-auto gap-8">
+        
+        <!-- エラーメッセージ表示エリア -->
+        <div id="errorMessage" class="hidden w-full bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-sm" role="alert">
+            <p class="font-bold">マイクにアクセスできません</p>
+            <p class="text-sm mt-1" id="errorText">ブラウザの設定でマイクの使用が許可されていないか、他のアプリがマイクを使用中です。</p>
+        </div>
+
+        <!-- マイク状態表示 -->
+        <div class="text-center">
+            <p id="statusText" class="text-gray-500 font-medium mb-2">マイクはオフです</p>
+            <!-- メインボタン -->
+            <button id="micButton" class="relative group bg-gray-200 hover:bg-gray-300 text-gray-600 rounded-full w-48 h-48 flex flex-col items-center justify-center shadow-lg transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-blue-300 active:scale-95">
+                <!-- 波形アニメーション用（オンの時に表示） -->
+                <div id="ripple1" class="absolute inset-0 rounded-full border-4 border-blue-400 opacity-0 scale-100 transition-all duration-1000"></div>
+                <div id="ripple2" class="absolute inset-0 rounded-full border-4 border-blue-400 opacity-0 scale-100 transition-all duration-1000 delay-300"></div>
+                
+                <svg id="micIcon" xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-2 transition-colors duration-300"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg>
+                <span id="buttonText" class="font-bold text-xl">ONにする</span>
+            </button>
+        </div>
+
+        <!-- 音量コントロール -->
+        <div class="w-full bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+            <div class="flex justify-between items-center mb-4">
+                <label for="volumeSlider" class="font-medium text-gray-700 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                    スピーカー音量
+                </label>
+                <span id="volumeValue" class="text-blue-600 font-bold">50%</span>
+            </div>
+            <input type="range" id="volumeSlider" min="0" max="2" step="0.05" value="0.5" class="w-full">
+            <p class="text-xs text-gray-400 mt-3 text-center">※ハウリング（キーンという音）が鳴る場合は音量を下げてください</p>
+        </div>
+
+        <!-- ビジュアライザー (波形表示) -->
+        <div class="w-full h-24 bg-gray-900 rounded-xl overflow-hidden shadow-inner relative">
+            <canvas id="visualizerCanvas" class="w-full h-full"></canvas>
+            <div id="visualizerOverlay" class="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                <p class="text-gray-400 text-sm">マイクがオフです</p>
+            </div>
+        </div>
+
+        <!-- 注意書きパネル -->
+        <div class="w-full bg-yellow-50 border border-yellow-200 p-4 rounded-xl text-sm text-yellow-800">
+            <h3 class="font-bold mb-1 flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                iPadで使う際のご注意
+            </h3>
+            <ul class="list-disc list-inside space-y-1 ml-1">
+                <li>画面が暗くなる（自動ロック）と音声が止まります。設定から自動ロックを「なし」にしてください。</li>
+                <li>プロジェクターのスピーカーに近づきすぎるとハウリングを起こします。</li>
+            </ul>
+        </div>
+
+    </main>
+
+    <script>
+        // DOM要素の取得
+        const micButton = document.getElementById('micButton');
+        const buttonText = document.getElementById('buttonText');
+        const micIcon = document.getElementById('micIcon');
+        const statusText = document.getElementById('statusText');
+        const volumeSlider = document.getElementById('volumeSlider');
+        const volumeValue = document.getElementById('volumeValue');
+        const errorMessage = document.getElementById('errorMessage');
+        const errorText = document.getElementById('errorText');
+        const visualizerCanvas = document.getElementById('visualizerCanvas');
+        const visualizerOverlay = document.getElementById('visualizerOverlay');
+        const ripple1 = document.getElementById('ripple1');
+        const ripple2 = document.getElementById('ripple2');
+
+        const canvasCtx = visualizerCanvas.getContext('2d');
+
+        // Web Audio API関連の変数
+        let audioContext = null;
+        let mediaStream = null;
+        let sourceNode = null;
+        let gainNode = null;
+        let analyserNode = null;
+        
+        let isMicOn = false;
+        let animationId = null;
+
+        // キャンバスのサイズ調整
+        function resizeCanvas() {
+            visualizerCanvas.width = visualizerCanvas.clientWidth;
+            visualizerCanvas.height = visualizerCanvas.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // UIをON状態にする関数
+        function setUIOn() {
+            micButton.classList.remove('bg-gray-200', 'hover:bg-gray-300', 'text-gray-600');
+            micButton.classList.add('bg-blue-500', 'hover:bg-blue-600', 'text-white', 'shadow-blue-500/50');
+            buttonText.textContent = 'OFFにする';
+            statusText.textContent = 'マイクはオンです（収音中）';
+            statusText.classList.remove('text-gray-500');
+            statusText.classList.add('text-blue-600', 'font-bold');
+            
+            // 波形アニメーション開始
+            ripple1.classList.add('animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite]');
+            ripple2.classList.add('animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite]');
+            
+            visualizerOverlay.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+            isMicOn = true;
+        }
+
+        // UIをOFF状態にする関数
+        function setUIOff() {
+            micButton.classList.remove('bg-blue-500', 'hover:bg-blue-600', 'text-white', 'shadow-blue-500/50');
+            micButton.classList.add('bg-gray-200', 'hover:bg-gray-300', 'text-gray-600');
+            buttonText.textContent = 'ONにする';
+            statusText.textContent = 'マイクはオフです';
+            statusText.classList.remove('text-blue-600', 'font-bold');
+            statusText.classList.add('text-gray-500');
+
+            // 波形アニメーション停止
+            ripple1.classList.remove('animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite]');
+            ripple2.classList.remove('animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite]');
+
+            visualizerOverlay.classList.remove('hidden');
+            isMicOn = false;
+
+            // キャンバスをクリア
+            canvasCtx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+        }
+
+        // エラーを表示する関数
+        function showError(msg) {
+            errorText.textContent = msg;
+            errorMessage.classList.remove('hidden');
+            setUIOff();
+        }
+
+        // ビジュアライザーを描画する関数
+        function drawVisualizer() {
+            if (!isMicOn || !analyserNode) return;
+
+            animationId = requestAnimationFrame(drawVisualizer);
+
+            const bufferLength = analyserNode.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyserNode.getByteTimeDomainData(dataArray);
+
+            canvasCtx.fillStyle = 'rgb(17, 24, 39)'; // Tailwind gray-900
+            canvasCtx.fillRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+
+            canvasCtx.lineWidth = 3;
+            canvasCtx.strokeStyle = 'rgb(59, 130, 246)'; // Tailwind blue-500
+            canvasCtx.beginPath();
+
+            const sliceWidth = visualizerCanvas.width * 1.0 / bufferLength;
+            let x = 0;
+
+            for (let i = 0; i < bufferLength; i++) {
+                const v = dataArray[i] / 128.0;
+                const y = v * visualizerCanvas.height / 2;
+
+                if (i === 0) {
+                    canvasCtx.moveTo(x, y);
+                } else {
+                    canvasCtx.lineTo(x, y);
+                }
+                x += sliceWidth;
+            }
+
+            canvasCtx.lineTo(visualizerCanvas.width, visualizerCanvas.height / 2);
+            canvasCtx.stroke();
+        }
+
+        // マイクの起動処理
+        async function startMic() {
+            try {
+                // iOS Safari対策: ユーザーインタラクション内でAudioContextを作成/再開する
+                if (!audioContext) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioContext = new AudioContext();
+                }
+                if (audioContext.state === 'suspended') {
+                    await audioContext.resume();
+                }
+
+                // マイクの音声ストリームを取得 (エコーキャンセルを有効化)
+                mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    } 
+                });
+
+                // 音声ノードの構築
+                sourceNode = audioContext.createMediaStreamSource(mediaStream);
+                
+                gainNode = audioContext.createGain();
+                gainNode.gain.value = volumeSlider.value; // 初期音量
+
+                analyserNode = audioContext.createAnalyser();
+                analyserNode.fftSize = 2048;
+
+                // 接続: マイク -> 音量調整 -> ビジュアライザー -> スピーカー出力
+                sourceNode.connect(gainNode);
+                gainNode.connect(analyserNode);
+                gainNode.connect(audioContext.destination);
+
+                setUIOn();
+                drawVisualizer();
+
+            } catch (err) {
+                console.error('マイクの起動に失敗しました:', err);
+                if (err.name === 'NotAllowedError') {
+                    showError('マイクのアクセスが拒否されました。ブラウザのURLバー付近からマイクの許可設定を確認してください。');
+                } else if (err.name === 'NotFoundError') {
+                    showError('マイクが見つかりません。デバイスにマイクが接続されているか確認してください。');
+                } else {
+                    showError(`エラーが発生しました: ${err.message}`);
+                }
+            }
+        }
+
+        // マイクの停止処理
+        function stopMic() {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            if (sourceNode) {
+                sourceNode.disconnect();
+                sourceNode = null;
+            }
+            if (gainNode) {
+                gainNode.disconnect();
+                gainNode = null;
+            }
+            if (analyserNode) {
+                analyserNode.disconnect();
+                analyserNode = null;
+            }
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+            
+            // iPadのSafariではContextをsuspendしておくと安全
+            if (audioContext && audioContext.state === 'running') {
+                audioContext.suspend();
+            }
+
+            setUIOff();
+        }
+
+        // ボタンのクリックイベント
+        micButton.addEventListener('click', () => {
+            if (isMicOn) {
+                stopMic();
+            } else {
+                // 初回クリック時に音量をUIに合わせる
+                volumeValue.textContent = Math.round(volumeSlider.value * 50) + '%';
+                startMic();
+            }
+        });
+
+        // 音量スライダーのイベント
+        volumeSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            // UI上の%表示更新 (max=2 なので、0.5=50%, 1=100%, 2=200%とする)
+            volumeValue.textContent = Math.round(val * 100) + '%';
+            
+            // GainNodeに反映
+            if (gainNode) {
+                // 急激な音量変化によるノイズを防ぐため、少し滑らかに変更
+                gainNode.gain.setTargetAtTime(val, audioContext.currentTime, 0.01);
+            }
+        });
+
+    </script>
+</body>
+</html>
